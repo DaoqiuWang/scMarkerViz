@@ -1,5 +1,7 @@
 # scMarkerViz <img src="man/figures/mark.svg" align="right" width="76" alt="" />
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25180793.svg)](https://doi.org/10.5281/zenodo.25180793)
+
 [中文说明](README_CN.md) · [Example CSV](inst/extdata/pbmc_markers.csv) · [Offline gallery](docs/index.html) · [What's new](NEWS.md)
 
 Compare signed marker effects across cell groups in a single **ggplot**. Supply a differential expression table with one row per gene and group. No Seurat object is required.
@@ -180,6 +182,8 @@ ggplot2::ggsave("markers.pdf", p, width = 10.5, height = 6.2)
 ```
 
 ## Reference
+
+Wang, D. (2026). *scMarkerViz* (v0.2.0) [Software]. Zenodo. [DOI 10.5281/zenodo.25180793](https://doi.org/10.5281/zenodo.25180793).
 
 `?marker_effect_plot` · `?marker_effect_pages` · `?pbmc_markers` · `citation("scMarkerViz")`
 

@@ -1,5 +1,7 @@
 # scMarkerViz <img src="man/figures/mark.svg" align="right" width="76" alt="" />
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25180793.svg)](https://doi.org/10.5281/zenodo.25180793)
+
 [English](README.md) · [示例 CSV](inst/extdata/pbmc_markers.csv) · [离线图集](docs/index.html) · [版本变化](NEWS.md)
 
 用一张图比较多个细胞群的标记基因效应。输入是普通差异表达表，每行对应一个基因在一个细胞群中的结果。函数返回可继续编辑的 **ggplot** 对象，无需加载 Seurat。
@@ -181,6 +183,8 @@ ggplot2::ggsave("markers.pdf", p, width = 10.5, height = 6.2)
 ```
 
 ## 帮助与引用
+
+Wang, D. (2026). *scMarkerViz* (v0.2.0) [Software]. Zenodo. [DOI 10.5281/zenodo.25180793](https://doi.org/10.5281/zenodo.25180793).
 
 `?marker_effect_plot` · `?marker_effect_pages` · `?pbmc_markers` · `citation("scMarkerViz")`
 
