@@ -1,0 +1,14 @@
+^\.git(ignore|attributes)?$
+^\.github$
+^\.Rproj\.user$
+^.*\.Rproj$
+^.*\.Rcheck$
+^scMarkerViz_.*\.tar\.gz$
+^output$
+^docs$
+^scripts$
+^data-raw$
+^README(_CN)?\.md$
+^man/figures$
+^_pkgdown\.yml$
+^(.*/)?Rplots\.pdf$

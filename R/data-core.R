@@ -2,9 +2,16 @@
   rlang::abort(message, class = c(class, "scMarkerViz_error"))
 }
 
+.smv_blank <- function(x) {
+  is.na(x) | !nzchar(trimws(x, whitespace = "[\\h\\v]"))
+}
+
 .smv_match_column <- function(data, supplied, candidates, argument, required = TRUE) {
   if (!is.null(supplied)) {
-    if (!rlang::is_string(supplied) || !supplied %in% names(data)) {
+    if (!rlang::is_string(supplied) || !is.null(dim(supplied)) || .smv_blank(supplied)) {
+      .smv_abort(sprintf("`%s` must be a single non-empty column name.", argument), "scMarkerViz_invalid_column")
+    }
+    if (!supplied %in% names(data)) {
       .smv_abort(sprintf("Column `%s` selected by `%s` was not found.", supplied, argument), "scMarkerViz_missing_column")
     }
     return(supplied)
@@ -37,6 +44,9 @@ normalize_marker_data <- function(data, gene, group, effect, p_value, p_adjust,
   if (nrow(data) == 0L) {
     .smv_abort("`data` must contain at least one row.", "scMarkerViz_empty_data")
   }
+  if (anyDuplicated(names(data))) {
+    .smv_abort("Column names in `data` must be unique.", "scMarkerViz_ambiguous_column")
+  }
 
   gene <- .smv_match_column(data, gene, c("gene", "feature", "symbol", "names"), "gene")
   group <- .smv_match_column(data, group, c("cluster", "celltype", "cell_type", "group"), "group")
@@ -44,6 +54,11 @@ normalize_marker_data <- function(data, gene, group, effect, p_value, p_adjust,
   p_value <- .smv_match_column(data, p_value, c("p_val", "pvalue", "p_value", "pvals"), "p_value", required = significance_by == "p_value")
   p_adjust <- .smv_match_column(data, p_adjust, c("p_val_adj", "padj", "p_adjust", "FDR", "pvals_adj"), "p_adjust", required = significance_by == "p_adjust")
 
+  for (column in c(gene, group, effect, p_value, p_adjust)) {
+    if (!is.atomic(data[[column]]) || !is.null(dim(data[[column]]))) {
+      .smv_abort(sprintf("Column `%s` must be a vector with one value per row.", column), "scMarkerViz_invalid_column")
+    }
+  }
   result <- data
   result$.smv_gene <- as.character(data[[gene]])
   result$.smv_group <- as.character(data[[group]])
@@ -60,14 +75,12 @@ normalize_marker_data <- function(data, gene, group, effect, p_value, p_adjust,
     if (!is.numeric(values)) {
       .smv_abort(sprintf("Column represented by `%s` must be numeric.", column), "scMarkerViz_invalid_column")
     }
-    invalid <- is.finite(values) & (values < 0 | values > 1)
-    if (any(invalid, na.rm = TRUE)) {
+    if (any(values < 0 | values > 1, na.rm = TRUE)) {
       .smv_abort("P values must lie between 0 and 1.", "scMarkerViz_invalid_p_value")
     }
   }
 
-  invalid_key <- is.na(result$.smv_gene) | !nzchar(result$.smv_gene) |
-    is.na(result$.smv_group) | !nzchar(result$.smv_group)
+  invalid_key <- .smv_blank(result$.smv_gene) | .smv_blank(result$.smv_group)
   invalid_effect <- !is.finite(result$.smv_effect)
   dropped <- sum(invalid_key | invalid_effect)
   if (dropped > 0L) {

@@ -1,48 +1,89 @@
-#' Plot marker effects across cell groups
+#' Plot signed marker effects across cell groups
 #'
-#' Creates a cluster-wise marker effect plot from a differential expression
-#' table. Unlike a classical volcano plot, the x axis represents groups and
-#' the y axis represents an effect such as average log2 fold-change.
+#' One point represents one row of a differential expression table. The
+#' effect axis shows the supplied values without transformation. The other
+#' axis separates groups. The default width follows local point density.
 #'
-#' @param data A data frame containing marker results.
-#' @param gene,group,effect,p_value,p_adjust Column names. Common Seurat column
-#'   names are detected when these are `NULL`.
-#' @param effect_cutoff Non-negative absolute effect threshold.
-#' @param significance_cutoff P-value threshold in `[0, 1]`.
-#' @param significance_by Use adjusted P values, raw P values, or no P-value
-#'   criterion.
-#' @param show Show all valid markers or significant markers only.
-#' @param color_by Color points by status, direction, significance, group, or
-#'   continuous effect.
-#' @param label Label top markers, custom markers, or no markers.
-#' @param label_n Number of labels selected per group and direction.
-#' @param label_by Rank automatic labels by absolute effect or significance.
-#' @param label_from Candidate population for automatic labels.
+#' @param data A non-empty data frame. Try [pbmc_markers].
+#' @param gene,group,effect,p_value,p_adjust Column names as strings. When
+#'   omitted, common column names are detected. See Details.
+#' @param effect_cutoff Minimum absolute effect (inclusive).
+#' @param significance_cutoff Largest accepted P value (inclusive).
+#' @param significance_by Use adjusted P values, raw P values or only the
+#'   effect threshold. Missing P values fail a requested P-value filter.
+#' @param show Show all valid rows or just rows passing both active filters.
+#' @param color_by Distinguish signed hits (`"status"`), effect signs,
+#'   significance, groups or continuous effect.
+#' @param label Automatically select markers, supply custom genes or omit labels.
+#' @param label_n Maximum automatic labels per group **and direction**.
+#' @param label_by Rank by decreasing absolute effect or increasing selected
+#'   P value. The latter requires a P-value mode.
+#' @param label_from Consider significant rows, displayed rows or all valid
+#'   rows. Choosing `"all"` can label markers hidden by `show`.
 #' @param label_direction Directions eligible for automatic labels.
-#' @param label_genes Character vector, named list, or data frame with `group`
-#'   and `gene` columns.
-#' @param missing_labels How missing custom markers are handled.
-#' @param group_order Optional complete ordering of observed groups.
-#' @param layout Vertical or horizontal layout.
-#' @param point_layout Deterministic spread or seeded jitter.
-#' @param spread_by Spread all points together or separately by direction.
-#' @param spread_width,jitter_width Width of point displacement within a group.
-#' @param seed Seed used only for jitter placement.
-#' @param point_size Point size.
-#' @param point_alpha Point alpha, or `NULL` for an automatic value.
-#' @param palette Named point palette. For continuous effect coloring, a vector
-#'   of two colors may be supplied.
-#' @param group_palette Named group colors, an unnamed color vector, or `NULL`.
-#' @param group_background,group_band Draw group regions and the zero-centered
-#'   group band.
-#' @param effect_limits Optional length-two visible effect range. Applied with
-#'   Cartesian zoom so rows are not removed.
-#' @param group_label_angle Rotation angle in degrees for cell-group labels.
-#' @param group_label_size Text size for cell-group labels.
-#' @param base_size Base font size.
-#' @param ... Additional arguments passed to [ggrepel::geom_text_repel()].
+#' @param label_genes For `label = "custom"`, a character vector across all
+#'   groups, a list named by group, or a data frame with `group` and `gene`
+#'   columns. Custom labels are looked up in all valid rows.
+#' @param missing_labels Warn, ignore or error if requested genes are absent.
+#' @param group_order Each observed group once. Defaults to first appearance.
+#'   Horizontal layouts read from bottom to top.
+#' @param layout Vertical or horizontal effect axis.
+#' @param point_layout Deterministic density-shaped placement, uniform spread
+#'   by gene name, or seeded random jitter. Positions are computed before
+#'   filtering with `show`.
+#' @param spread_by Compute density or spread within each group or separately
+#'   for each direction in a group.
+#' @param spread_width Total width of density or spread placement (0 to 1).
+#' @param jitter_width Maximum displacement for random jitter (0 to 0.5).
+#' @param seed Seed for jitter and label placement.
+#' @param point_size Point size in mm.
+#' @param point_alpha Opacity from 0 to 1, or `NULL` to adapt to group size.
+#' @param palette Point colors. For status use names `down`, `not_significant`,
+#'   `up`. For direction use `down`, `zero`, `up`. For significance use
+#'   `FALSE`, `TRUE`. For continuous effect use low and high colors.
+#' @param group_palette Colors for groups and bands, named by group or supplied
+#'   in group order. Used for points when `color_by = "group"`.
+#' @param group_background Shade the effect range of each non-empty group.
+#' @param group_band Place names on an opaque strip at zero. This can cover
+#'   nearby points. Use the default axis labels to see the full distribution.
+#'   If the zoom excludes zero, names automatically move to the axis.
+#' @param band_size_mm Physical thickness of the group strip along the effect
+#'   axis. Defaults to 12 mm vertically or 32 mm horizontally. This value is
+#'   independent of `effect_cutoff` and the effect scale. Use `NULL` to span
+#'   plus/minus `effect_cutoff` as in version 0.1.1.
+#' @param group_label_wrap Approximate display width for wrapping group names.
+#'   Set `NULL` to keep the supplied line breaks only. Original group keys
+#'   remain unchanged. Within a band, text is reduced uniformly if necessary.
+#'   For many groups, see [marker_effect_pages()].
+#' @param effect_limits Two increasing numbers for a Cartesian zoom.
+#' @param group_label_angle Rotation in degrees. If omitted, crowded vertical
+#'   axis labels are angled automatically. Use 0 to keep them horizontal.
+#' @param group_label_size Group text size in mm.
+#' @param base_size Base font size in points.
+#' @param color Optional gene label color, passed to ggrepel.
+#' @param ... Additional arguments for [ggrepel::geom_text_repel()], such as
+#'   `size`, `box.padding`, `max.overlaps` or `segment.color`.
 #'
-#' @return A `ggplot` object.
+#' @details
+#' Recognized column names are:
+#' * Gene: `gene`, `feature`, `symbol`, `names`.
+#' * Group: `cluster`, `celltype`, `cell_type`, `group`.
+#' * Effect: `avg_log2FC`, `avg_logFC`, `log2FoldChange`, `logFC`, `logfoldchanges`.
+#' * Raw P: `p_val`, `pvalue`, `p_value`, `pvals`.
+#' * Adjusted P: `p_val_adj`, `padj`, `p_adjust`, `FDR`, `pvals_adj`.
+#'
+#' Specify ambiguous columns explicitly. Only the selected P-value mode
+#' requires its corresponding column. Rows with missing identifiers or
+#' non-finite effects are dropped with a warning.
+#'
+#' @return A ggplot object. The original columns and plotting variables,
+#'   including `.smv_effect` and `.smv_significant`, are in `plot$data`.
+#' @examples
+#' marker_effect_plot(pbmc_markers)
+#' marker_effect_plot(pbmc_markers, layout = "horizontal", color_by = "effect",
+#'   label = "custom", label_genes = list("CD4 T" = "IL7R", B = "MS4A1"))
+#' marker_effect_plot(pbmc_markers, group_band = TRUE, show = "significant",
+#'   color_by = "group", label = "none", effect_cutoff = 0.5)
 #' @export
 marker_effect_plot <- function(
     data,
@@ -57,7 +98,7 @@ marker_effect_plot <- function(
     show = c("all", "significant"),
     color_by = c("status", "direction", "significance", "group", "effect"),
     label = c("top", "custom", "none"),
-    label_n = 5,
+    label_n = 2,
     label_by = c("effect", "significance"),
     label_from = c("significant", "shown", "all"),
     label_direction = c("both", "up", "down"),
@@ -65,22 +106,25 @@ marker_effect_plot <- function(
     missing_labels = c("warn", "ignore", "error"),
     group_order = NULL,
     layout = c("vertical", "horizontal"),
-    point_layout = c("spread", "jitter"),
+    point_layout = c("density", "spread", "jitter"),
     spread_by = c("all", "direction"),
     spread_width = 0.8,
     jitter_width = 0.18,
     seed = 123,
-    point_size = 1,
+    point_size = 1.5,
     point_alpha = NULL,
     palette = NULL,
     group_palette = NULL,
     group_background = TRUE,
-    group_band = TRUE,
+    group_band = FALSE,
     effect_limits = NULL,
     group_label_angle = 0,
-    group_label_size = 3,
+    group_label_size = 3.6,
     base_size = 12,
-    ...) {
+    ...,
+    band_size_mm = if (layout[1] == "horizontal") 32 else 12,
+    group_label_wrap = 12,
+    color = NULL) {
   significance_by <- rlang::arg_match(significance_by)
   show <- rlang::arg_match(show)
   color_by <- rlang::arg_match(color_by)
@@ -94,8 +138,16 @@ marker_effect_plot <- function(
   spread_by <- rlang::arg_match(spread_by)
   validate_plot_options(effect_cutoff, significance_cutoff, label_n, spread_width,
     jitter_width, seed, point_size, point_alpha, effect_limits, group_label_angle,
-    group_label_size)
+    group_label_size, base_size, group_background, group_band)
 
+  for (option in c("band_size_mm", "group_label_wrap")) {
+    value <- get(option)
+    if (!is.null(value) && (!is.numeric(value) || length(value) != 1L ||
+                            !is.finite(value) || value <= 0)) {
+      .smv_abort(sprintf("`%s` must be positive and finite or NULL.", option),
+                 "scMarkerViz_invalid_option")
+    }
+  }
   marker_data <- normalize_marker_data(data, gene, group, effect, p_value, p_adjust, significance_by)
   marker_data <- classify_markers(marker_data, effect_cutoff, significance_cutoff, significance_by)
   group_order <- validate_group_order(marker_data, group_order)
@@ -107,84 +159,42 @@ marker_effect_plot <- function(
     label_from, label_direction, label_genes, missing_labels, significance_by)
   group_colors <- resolve_group_palette(group_order, group_palette)
   group_data <- build_group_layout(shown_data, group_order, group_colors, effect_cutoff)
-  group_effect_min <- stats::aggregate(
-    shown_data$.smv_effect,
-    list(.smv_group = shown_data$.smv_group),
-    min
-  )
-  group_effect_max <- stats::aggregate(
-    shown_data$.smv_effect,
-    list(.smv_group = shown_data$.smv_group),
-    max
-  )
-  min_index <- match(group_data$.smv_group, group_effect_min$.smv_group)
-  max_index <- match(group_data$.smv_group, group_effect_max$.smv_group)
-  group_data$.smv_xmin_background <- group_data$.smv_group_position - 0.425
-  group_data$.smv_xmax_background <- group_data$.smv_group_position + 0.425
-  group_data$.smv_ymin_background <- group_effect_min$x[min_index] - 0.3
-  group_data$.smv_ymax_background <- group_effect_max$x[max_index] + 0.3
   point_alpha <- point_alpha %||% automatic_point_alpha(shown_data)
+  group_labels <- wrap_group_names(group_order, group_label_wrap)
+  group_band <- group_band && (!is.null(band_size_mm) || effect_cutoff > 0) &&
+    (is.null(effect_limits) || (effect_limits[1] < 0 && effect_limits[2] > 0))
 
-  plot <- ggplot2::ggplot(shown_data, ggplot2::aes(x = .data$.smv_x, y = .data$.smv_effect))
-  if (group_background) {
-    plot <- plot + ggplot2::geom_rect(
-      data = group_data,
-      ggplot2::aes(
-        xmin = .data$.smv_xmin_background,
-        xmax = .data$.smv_xmax_background,
-        ymin = .data$.smv_ymin_background,
-        ymax = .data$.smv_ymax_background
-      ),
-      inherit.aes = FALSE, fill = "#F2F2F2", color = NA, alpha = 1
-    )
+  if (missing(group_label_angle) && layout == "vertical" && !group_band) {
+    longest <- max(nchar(unlist(strsplit(group_labels, "\n")), type = "width"))
+    if (length(group_order) * (longest + 2) > 85) group_label_angle <- 55
   }
-  plot <- add_point_layer(plot, color_by, palette, group_colors, point_size, point_alpha)
+  plot <- ggplot2::ggplot(shown_data, ggplot2::aes(x = .data$.smv_x, y = .data$.smv_effect))
+  if (group_background) plot <- add_group_background(plot, group_data)
+  plot <- plot + ggplot2::geom_hline(yintercept = 0, colour = "#AABCC4", linewidth = 0.36)
+  plot <- add_point_layer(plot, color_by, palette, group_colors, point_size, point_alpha,
+                          group_band)
   if (group_band) {
-    plot <- plot +
-      ggplot2::geom_rect(
-        data = group_data,
-        ggplot2::aes(xmin = .data$.smv_xmin, xmax = .data$.smv_xmax, ymin = .data$.smv_band_min, ymax = .data$.smv_band_max, fill = .data$.smv_group),
-        inherit.aes = FALSE, color = "grey20", linewidth = 0.3, alpha = 1
-      ) +
-      ggplot2::scale_fill_manual(values = group_colors, guide = "none") +
-      ggplot2::geom_text(
-        data = group_data,
-        ggplot2::aes(x = .data$.smv_group_position, y = 0, label = .data$.smv_group),
-        inherit.aes = FALSE, fontface = "bold", size = group_label_size,
-        angle = group_label_angle
-      )
+    group_data$.smv_label <- group_labels
+    plot <- add_group_band(plot, group_data, group_colors, group_label_angle,
+                           group_label_size, band_size_mm)
   }
   if (nrow(label_data)) {
-    plot <- plot + ggrepel::geom_text_repel(
-      data = label_data,
-      ggplot2::aes(x = .data$.smv_x, y = .data$.smv_effect, label = .data$.smv_gene),
-      inherit.aes = FALSE, size = 3, max.overlaps = Inf, seed = seed, ...
-    )
+    plot <- add_marker_labels(plot, label_data, seed, effect_limits, layout, color, ...)
   }
 
   plot <- plot +
     ggplot2::scale_x_continuous(
-      breaks = seq_along(group_order), labels = if (group_band) NULL else group_order,
+      breaks = seq_along(group_order), labels = if (group_band) NULL else group_labels,
       limits = c(0.5, length(group_order) + 0.5), expand = c(0, 0)
     ) +
-    ggplot2::labs(x = "Cell group", y = "Effect", color = NULL) +
-    ggplot2::theme_minimal(base_size = base_size) +
-    ggplot2::theme(
-      panel.grid = ggplot2::element_blank(),
-      axis.ticks = ggplot2::element_blank(),
-      axis.line.x = ggplot2::element_blank(),
-      axis.text.x = if (group_band) ggplot2::element_blank() else ggplot2::element_text(angle = 45, hjust = 1),
-      legend.position = "top"
-    )
+    ggplot2::scale_y_continuous(n.breaks = 8, expand = ggplot2::expansion(mult = 0.09)) +
+    ggplot2::labs(x = NULL, y = "Effect", colour = NULL) +
+    marker_theme(layout, base_size, group_label_angle, group_label_size, group_band)
+
   if (layout == "horizontal") {
-    plot <- plot +
-      ggplot2::coord_flip(ylim = effect_limits, clip = "off") +
-      ggplot2::theme(
-        axis.text.x = ggplot2::element_text(),
-        axis.ticks.x = ggplot2::element_line(color = "grey20")
-      )
+    plot <- plot + ggplot2::coord_flip(ylim = effect_limits)
   } else if (!is.null(effect_limits)) {
-    plot <- plot + ggplot2::coord_cartesian(ylim = effect_limits, clip = "off")
+    plot <- plot + ggplot2::coord_cartesian(ylim = effect_limits)
   }
   plot
 }
@@ -192,14 +202,21 @@ marker_effect_plot <- function(
 validate_plot_options <- function(effect_cutoff, significance_cutoff, label_n,
                                   spread_width, jitter_width, seed, point_size,
                                   point_alpha, effect_limits, group_label_angle,
-                                  group_label_size) {
+                                  group_label_size, base_size, group_background,
+                                  group_band) {
+  if (!rlang::is_bool(group_band) || !rlang::is_bool(group_background)) {
+    .smv_abort("`group_background` and `group_band` must be TRUE or FALSE.", "scMarkerViz_invalid_option")
+  }
+  if (!is.numeric(base_size) || length(base_size) != 1L || !is.finite(base_size) || base_size <= 0) {
+    .smv_abort("`base_size` must be positive and finite.", "scMarkerViz_invalid_option")
+  }
   scalar_number <- function(x, nonnegative = TRUE) is.numeric(x) && length(x) == 1L && is.finite(x) && (!nonnegative || x >= 0)
   if (!scalar_number(effect_cutoff)) .smv_abort("`effect_cutoff` must be one finite non-negative number.", "scMarkerViz_invalid_option")
   if (!scalar_number(significance_cutoff) || significance_cutoff > 1) .smv_abort("`significance_cutoff` must be between 0 and 1.", "scMarkerViz_invalid_option")
-  if (!scalar_number(label_n) || label_n != as.integer(label_n)) .smv_abort("`label_n` must be a non-negative integer.", "scMarkerViz_invalid_option")
+  if (!scalar_number(label_n) || label_n > .Machine$integer.max || label_n != floor(label_n)) .smv_abort("`label_n` must be a non-negative integer.", "scMarkerViz_invalid_option")
   if (!scalar_number(spread_width) || spread_width > 1) .smv_abort("`spread_width` must be between 0 and 1.", "scMarkerViz_invalid_option")
   if (!scalar_number(jitter_width) || jitter_width > 0.5) .smv_abort("`jitter_width` must be between 0 and 0.5.", "scMarkerViz_invalid_option")
-  if (!scalar_number(seed, FALSE)) .smv_abort("`seed` must be one finite number.", "scMarkerViz_invalid_option")
+  if (!scalar_number(seed, FALSE) || abs(seed) > .Machine$integer.max) .smv_abort("`seed` must be one finite number.", "scMarkerViz_invalid_option")
   if (!scalar_number(point_size)) .smv_abort("`point_size` must be one finite non-negative number.", "scMarkerViz_invalid_option")
   if (!is.null(point_alpha) && (!scalar_number(point_alpha) || point_alpha > 1)) .smv_abort("`point_alpha` must be `NULL` or between 0 and 1.", "scMarkerViz_invalid_option")
   if (!is.null(effect_limits) && (!is.numeric(effect_limits) || length(effect_limits) != 2L || any(!is.finite(effect_limits)) || effect_limits[1] >= effect_limits[2])) {
@@ -213,47 +230,5 @@ validate_plot_options <- function(effect_cutoff, significance_cutoff, label_n,
   }
 }
 
-resolve_group_palette <- function(groups, palette) {
-  n <- length(groups)
-  if (is.null(palette)) palette <- grDevices::hcl.colors(n, palette = "Dynamic")
-  if (!is.character(palette) || length(palette) < n) .smv_abort(sprintf("`group_palette` must provide at least %d colors.", n), "scMarkerViz_invalid_palette")
-  if (!is.null(names(palette))) {
-    missing <- setdiff(groups, names(palette))
-    if (length(missing)) .smv_abort(sprintf("`group_palette` is missing colors for: %s.", paste(missing, collapse = ", ")), "scMarkerViz_invalid_palette")
-    return(palette[groups])
-  }
-  stats::setNames(palette[seq_len(n)], groups)
-}
-
-automatic_point_alpha <- function(data) {
-  max_group <- max(table(data$.smv_group))
-  if (max_group <= 100) 0.8 else if (max_group <= 500) 0.5 else 0.3
-}
-
-add_point_layer <- function(plot, color_by, palette, group_colors, point_size, point_alpha) {
-  default_status <- c(down = "#47C68D", not_significant = "#C9CDD3", up = "#7F3BD8")
-  if (color_by == "effect") {
-    colors <- palette %||% c("#47C68D", "#7F3BD8")
-    if (length(colors) < 2L) .smv_abort("Continuous `palette` must contain at least two colors.", "scMarkerViz_invalid_palette")
-    return(plot +
-      ggplot2::geom_point(ggplot2::aes(color = .data$.smv_effect), size = point_size, alpha = point_alpha) +
-      ggplot2::scale_color_gradient2(low = colors[1], mid = "grey85", high = colors[length(colors)], midpoint = 0))
-  }
-  if (color_by == "group") {
-    return(plot + ggplot2::geom_point(ggplot2::aes(color = .data$.smv_group), size = point_size, alpha = point_alpha) +
-      ggplot2::scale_color_manual(values = group_colors))
-  }
-  if (color_by == "direction") {
-    colors <- palette %||% c(down = "#47C68D", zero = "#C9CDD3", up = "#7F3BD8")
-    mapping <- ggplot2::aes(color = .data$.smv_direction)
-  } else if (color_by == "significance") {
-    colors <- palette %||% c(`FALSE` = "#C9CDD3", `TRUE` = "#7F3BD8")
-    mapping <- ggplot2::aes(color = .data$.smv_significant)
-  } else {
-    colors <- palette %||% default_status
-    mapping <- ggplot2::aes(color = .data$.smv_status)
-  }
-  plot + ggplot2::geom_point(mapping, size = point_size, alpha = point_alpha) + ggplot2::scale_color_manual(values = colors, drop = FALSE)
-}
 
 `%||%` <- function(x, y) if (is.null(x)) y else x

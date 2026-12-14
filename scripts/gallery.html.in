@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scMarkerViz · 标记基因效应图</title>
+<meta name="description" content="Four reproducible scMarkerViz plots with simulated marker data and R code.">
+<style>
+  :root {
+    --ink:#172f45; --muted:#536777; --teal:#007e89; --rust:#ba452a;
+    --line:#d8e2e5; --wash:#f3f7f7;
+    --serif:Georgia,"Noto Serif CJK SC","Songti SC","Source Han Serif SC",SimSun,serif;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  }
+  * { box-sizing:border-box }
+  html[lang="zh-CN"] [lang="en"],html[lang="en"] [lang="zh-CN"],[hidden] { display:none!important }
+  body { margin:0; background:white; color:var(--ink); font:16px/1.65 "Segoe UI",system-ui,"PingFang SC","Microsoft YaHei",sans-serif }
+  h1,h2,p,figure,pre { margin:0 }
+  h1,h2 { font-family:var(--serif); line-height:1.22; text-wrap:balance }
+  h1 { font-size:clamp(34px,3.45vw,54px); font-weight:600; margin-bottom:12px }
+  h2 { font-size:clamp(22px,1.85vw,28px); font-weight:600; margin-bottom:14px }
+  html[lang="en"] :is(h1,h2) { font-weight:400; letter-spacing:-.035em }
+  p { color:var(--muted); text-wrap:pretty }
+  a,button { color:inherit; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:7px }
+  button { font:inherit; border:none; padding:0; background:none; cursor:pointer }
+  :is(a,button):hover { color:var(--teal) }
+  :focus-visible { outline:3px solid var(--teal); outline-offset:4px }
+  svg.icon { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+  .wrap { width:min(90%,1320px); margin:auto }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:20px }
+  header { border-bottom:1px solid var(--line) }
+  header .wrap { min-height:72px }
+  .brand { font:600 26px/1 Georgia,serif; letter-spacing:-.045em; gap:10px }
+  .version { font:13px var(--mono); letter-spacing:0; color:var(--muted); margin:3px 0 0 3px }
+  nav,footer,.tools,.code-head { font-size:14px; font-weight:500 }
+  nav { display:flex; align-items:center; gap:26px }
+  #language { padding-left:20px; border-left:1px solid var(--line); color:var(--teal); min-width:56px }
+  .intro { padding:clamp(30px,3vw,52px) 0 26px; align-items:flex-end }
+  .intro p { font-size:16px }
+  .download { flex-shrink:0; background:var(--ink); color:white; border-radius:5px; padding:10px 17px; font-size:14px; font-weight:600 }
+  .download:hover { background:var(--teal); color:white }
+  .controls { border-bottom:1px solid var(--line); align-items:stretch; gap:10px }
+  [role="tablist"],.tools { display:flex; gap:clamp(20px,3vw,50px) }
+  [role="tab"] { position:relative; font-weight:500; padding:14px 0; color:var(--muted); gap:10px }
+  [role="tab"] small { font:13px var(--mono); letter-spacing:.04em }
+  [role="tab"][aria-selected="true"] { font-weight:650; color:var(--teal) }
+  [role="tab"][aria-selected="true"]::after { content:""; position:absolute; left:0; bottom:-1px; width:100%; height:3px; background:var(--teal) }
+  .tools { gap:22px }
+  .plate { display:grid; grid-template-columns:minmax(0,2fr) minmax(350px,1fr); align-items:start; gap:clamp(30px,3.6vw,56px); padding:32px 0 46px }
+  .plot { width:100%; cursor:zoom-in; display:block }
+  .plot img { display:block; width:100%; height:auto }
+  .caption { padding-top:8px; font-size:15px }
+  .caption p+p { margin-top:10px }
+  .up { color:var(--rust); font-weight:600 }
+  .down { color:#006e78; font-weight:600 }
+  .code-box { background:var(--wash); border-radius:5px; margin-top:24px; padding:0 18px 17px; min-width:0 }
+  .code-head { border-bottom:1px solid var(--line); padding:10px 0; margin-bottom:14px }
+  .code-head strong { font:600 13px var(--mono); letter-spacing:.05em }
+  .copy { color:#006e78; min-height:26px }
+  .copy:hover { text-decoration:underline; text-underline-offset:4px }
+  pre,code { font:14px/1.6 var(--mono) }
+  .caption pre,.caption pre code { font-size:clamp(12.5px,1vw,14px) }
+  .sources { display:flex; gap:16px }
+  .sources [aria-pressed="true"] { color:var(--teal); font-weight:600; text-decoration:underline; text-underline-offset:6px }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; user-select:all }
+  p code { color:var(--ink); font-size:.94em }
+  #install { border-top:1px solid var(--line); display:grid; grid-template-columns:2fr 3fr; gap:6%; padding:40px 0; align-items:start }
+  #install .code-box { margin:0 }
+  #install p+p { margin-top:12px }
+  footer { border-top:1px solid var(--line); padding:24px 0 36px; color:var(--muted); flex-wrap:wrap }
+  footer a { color:var(--ink) }
+  dialog { width:min(98vw,2000px); max-width:98vw; max-height:97vh; padding:12px 18px 20px; border:none; color:var(--ink); border-radius:6px }
+  dialog::backdrop { background:#0e2235be }
+  dialog form { display:flex; justify-content:flex-end; margin-bottom:8px }
+  dialog button { width:36px; height:36px }
+  dialog img { display:block; max-width:100%; max-height:84vh; margin:auto }
+  @media (max-width:960px) {
+    .plate { grid-template-columns:minmax(0,1fr); gap:20px; padding:22px 0 34px }
+    .caption { display:grid; grid-template-columns:1fr minmax(330px,1.15fr); gap:26px }
+    .code-box { margin-top:0 }
+    #install { grid-template-columns:1fr minmax(360px,1.32fr); gap:26px }
+    .intro p { font-size:15px }
+  }
+  @media (max-width:720px) {
+    .wrap { width:92% }
+    header .wrap { min-height:60px; gap:8px }
+    .brand { font-size:21px; gap:6px }
+    .brand svg { width:28px }
+    .version,nav svg.icon,.tools .expand-text { display:none }
+    nav { gap:14px; font-size:13px }
+    #language { min-width:0; padding-left:12px }
+    .intro { flex-direction:column; align-items:flex-start; padding:28px 0 20px; gap:14px }
+    .download { padding:8px 12px }
+    [role="tablist"] { gap:18px }
+    [role="tab"] { gap:5px; font-size:14px; padding:12px 0 }
+    .tools { gap:15px; font-size:13px }
+    .tools :is(a,button) { min-width:26px }
+    .caption,#install { grid-template-columns:minmax(0,1fr); gap:20px }
+    #install { padding:30px 0; font-size:15px }
+    footer { font-size:13px }
+    .code-box { padding:0 14px 14px }
+    dialog img { max-width:none; width:max(100%,760px); max-height:none }
+    dialog section { overflow:auto }
+  }
+  @media (max-width:820px) {
+    [role="tab"] small { display:none }
+    .controls { flex-wrap:wrap; gap:5px }
+    .tools { gap:9px }
+    [role="tablist"] { gap:14px }
+    h1 { font-size:clamp(25px,7.4vw,34px) }
+  }
+  @media (max-width:380px) {
+    .tools a span,nav a:first-child { display:none }
+    .controls { flex-wrap:wrap; gap:5px }
+    [role="tablist"] { gap:10px }
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h9a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></symbol>
+</svg>
+<header>
+  <div class="wrap row">
+    <a class="brand" href="#top">
+      <svg width="37" height="36" viewBox="0 0 37 36" aria-hidden="true">
+        <g fill="#e85d3f"><circle cx="6" cy="12" r="3.2"/><circle cx="18.5" cy="10.5" r="4.2"/><circle cx="18.5" cy="2" r="1.9"/><circle cx="31" cy="12.5" r="2.5"/></g>
+        <path d="M1 18h35" stroke="#172f45" stroke-width="1.6"/>
+        <g fill="#007e89"><circle cx="6" cy="25" r="3.7"/><circle cx="6" cy="33.5" r="1.9"/><circle cx="18.5" cy="23" r="2.4"/><circle cx="31" cy="26" r="4.1"/></g>
+      </svg>
+      scMarkerViz <span class="version">v@@version@@</span>
+    </a>
+    <nav>
+      <a href="#install"><span lang="zh-CN">安装</span><span lang="en">Install</span></a>
+      <a href="https://github.com/DaoqiuWang/scMarkerViz">GitHub <svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+      <button id="language" type="button" aria-label="Switch to English">EN</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro row">
+    <div>
+      <h1><span lang="zh-CN">各细胞群的标记基因效应</span><span lang="en">Marker effects by cell group</span></h1>
+      <p lang="zh-CN">四幅图均使用包内模拟数据 <code>pbmc_markers</code>，共 6 个细胞群、1,200 条差异表达记录。</p>
+      <p lang="en">Four views of <code>pbmc_markers</code>, a simulated table of 1,200 results across six cell groups.</p>
+    </div>
+    <a class="download" download="pbmc_markers.csv" href="data:text/csv;base64,@@csv@@">
+      <svg class="icon" aria-hidden="true"><use href="#download"/></svg>
+      <span lang="zh-CN">下载示例数据 · CSV</span><span lang="en">Example data · CSV</span>
+    </a>
+  </div>
+  <div class="row controls">
+    <div role="tablist" aria-label="示例图" data-en="Examples">
+      <button role="tab" id="t1" aria-controls="overview" aria-selected="true"><small>01</small><span lang="zh-CN">分布</span><span lang="en">Overview</span></button>
+      <button role="tab" id="t2" aria-controls="horizontal" aria-selected="false" tabindex="-1"><small>02</small><span lang="zh-CN">标注</span><span lang="en">Gene labels</span></button>
+      <button role="tab" id="t3" aria-controls="bands" aria-selected="false" tabindex="-1"><small>03</small><span lang="zh-CN">筛选</span><span lang="en">Filtered</span></button>
+      <button role="tab" id="t4" aria-controls="compare" aria-selected="false" tabindex="-1"><small>04</small><span lang="zh-CN">固定色带</span><span lang="en">Band size</span></button>
+    </div>
+    <div class="tools">
+      <button id="zoom" aria-label="放大图像" data-en="Enlarge plot">
+        <svg class="icon" aria-hidden="true"><use href="#expand"/></svg>
+        <span class="expand-text" lang="zh-CN">放大</span><span class="expand-text" lang="en">Expand</span>
+      </button>
+      <a id="png" download aria-label="下载当前图像 PNG" data-en="Download plot as PNG">
+        <svg class="icon" aria-hidden="true"><use href="#download"/></svg><span>PNG</span>
+      </a>
+    </div>
+  </div>
+  <section class="plate">
+    <div role="tabpanel" aria-labelledby="t1" id="overview" tabindex="0">
+      <button class="plot"><img src="data:image/png;base64,@@img_overview@@" alt="六组标记基因的效应分布，上调和下调基因分别在零线上下。" data-en="Marker effect distributions across six groups, with increases above zero and decreases below."></button>
+      <template>
+        <h2><span lang="zh-CN">哪些基因变化最大？</span><span lang="en">Which genes change most?</span></h2>
+        <p lang="zh-CN">每个点代表一个基因在某个细胞群中的结果。点云越宽，附近的记录越密集。每组分别标出显著<span class="up">上调</span>和<span class="down">下调</span>幅度最大的两个基因。</p>
+        <p lang="en">Each dot is one gene in one group. Wider regions contain more nearby results. Labels pick out the two largest significant <span class="up">increases</span> and <span class="down">decreases</span> in each group.</p>
+        <p lang="zh-CN">默认阈值为 |log₂FC| ≥ 0.25 且调整后 P ≤ 0.05。灰点表示未同时满足这两个条件。</p>
+        <p lang="en">Colored points meet both cutoffs, |log₂FC| ≥ 0.25 and adjusted P ≤ 0.05. Other points appear in gray.</p>
+        <code>@@code_overview@@</code>
+      </template>
+    </div>
+    <div role="tabpanel" aria-labelledby="t2" id="horizontal" tabindex="0" hidden>
+      <button class="plot"><img src="data:image/png;base64,@@img_horizontal@@" alt="横向效应图按细胞群标注指定基因，颜色随效应值连续变化。" data-en="Horizontal marker plot with group-specific gene labels and a continuous effect gradient."></button>
+      <template>
+        <h2><span lang="zh-CN">只标注关心的基因</span><span lang="en">Choose labels by group</span></h2>
+        <p lang="zh-CN">横向排列给基因名留出空间。沿同一行向左看是下调，向右看是上调。颜色也随效应值连续变化。</p>
+        <p lang="en">Read each row from negative effects on the left to positive effects on the right. The color scale follows the effect value.</p>
+        <p lang="zh-CN">用 <code>label_genes</code> 为各组单独指定标签，例如在 CD4 T 细胞中标出 IL7R，在 B 细胞中标出 MS4A1。</p>
+        <p lang="en">Pass a named list to <code>label_genes</code> to select genes separately for each group, such as IL7R in CD4 T cells and MS4A1 in B cells.</p>
+        <code>@@code_horizontal@@</code>
+      </template>
+    </div>
+    <div role="tabpanel" aria-labelledby="t3" id="bands" tabindex="0" hidden>
+      <button class="plot"><img src="data:image/png;base64,@@img_bands@@" alt="按组着色的显著基因分布，中央色带标出各细胞群。" data-en="Filtered genes colored by cell group, with group names on central bands."></button>
+      <template>
+        <h2><span lang="zh-CN">聚焦通过筛选的基因</span><span lang="en">Focus on filtered markers</span></h2>
+        <p lang="zh-CN">把效应阈值提高到 0.5，只保留 |log₂FC| ≥ 0.5 且调整后 P ≤ 0.05 的记录。</p>
+        <p lang="en">Raise the effect cutoff to 0.5 and keep only rows with |log₂FC| ≥ 0.5 and adjusted P ≤ 0.05.</p>
+        <p lang="zh-CN">去掉基因标签后，点的颜色对应中央色带上的细胞群。看点在色带上方还是下方，就能区分上调和下调。</p>
+        <p lang="en">Point colors match the group bands. Read the direction from a point’s position above or below its band.</p>
+        <code>@@code_bands@@</code>
+      </template>
+    </div>
+    <div role="tabpanel" aria-labelledby="t4" id="compare" tabindex="0" hidden>
+      <button class="plot"><img src="data:image/png;base64,@@img_compare@@" alt="两张图的纵轴分别为正负 5 和正负 50，中央标签区域均为 12 毫米。" data-en="The effect axes span ten and one hundred units. Both strips are 12 mm high."></button>
+      <template>
+        <h2><span lang="zh-CN">换个纵轴范围，标签保持等高</span><span lang="en">Same strip, different scales</span></h2>
+        <p lang="zh-CN">右图将左图的模拟数值和纵轴范围都乘以 10。两图使用相同的 <code>band_size_mm = 12</code>，导出时色带均高 12 毫米。长组名用 <code>group_label_wrap</code> 换行。</p>
+        <p lang="en">The right panel scales the simulated values and limits by ten. Both use <code>band_size_mm = 12</code> for a 12 mm strip at export. Use <code>group_label_wrap</code> to wrap long names.</p>
+        <p lang="zh-CN">色带会盖住零点附近的点，想看完整分布时用默认轴标签。组数多时，用 <code>marker_effect_pages(pbmc_markers, groups_per_page = 3)</code> 分页。</p>
+        <p lang="en">The strip covers points close to zero. Use axis labels to see every point, or split a crowded plot with <code>marker_effect_pages(pbmc_markers, groups_per_page = 3)</code>.</p>
+        <code>@@code_compare@@</code>
+      </template>
+    </div>
+    <aside class="caption">
+      <div id="reading" aria-live="polite"></div>
+      <div class="code-box">
+        <div class="code-head row"><strong>R</strong><button class="copy" aria-live="polite"></button></div>
+        <pre><code id="example"></code></pre>
+      </div>
+    </aside>
+  </section>
+  <section id="install">
+    <div>
+      <h2><span lang="zh-CN">在 R 中复现</span><span lang="en">Reproduce the plots in R</span></h2>
+      <p lang="zh-CN">使用 R 4.1 或以上版本。选择“本地源码包”时，在弹窗中打开 <code>scMarkerViz_@@version@@.tar.gz</code>。缺少的依赖包需联网安装。</p>
+      <p lang="en">Use R 4.1 or later. For local installation, select <code>scMarkerViz_@@version@@.tar.gz</code> in the file dialog. Missing dependencies require internet access.</p>
+      <p lang="zh-CN">安装后可直接运行上方任一示例。模拟数据随包提供，无需单独读取 CSV。</p>
+      <p lang="en">Once installed, run any example above. The package includes the simulated data, so you can skip importing the CSV.</p>
+      <p lang="zh-CN">用自己的结果作图时，传入包含基因名、细胞群、效应值和调整后 P 值的数据框。返回的 <code>ggplot</code> 对象可继续编辑和导出。</p>
+      <p lang="en">For your own data, supply a table with gene names, groups, effects and adjusted P values. The result is a <code>ggplot</code> you can edit and export.</p>
+    </div>
+    <div class="code-box">
+      <div class="row code-head">
+        <div class="sources">
+          <button aria-pressed="true"><span lang="zh-CN">本地源码包</span><span lang="en">Local archive</span></button>
+          <button aria-pressed="false">GitHub</button>
+        </div>
+        <button class="copy" aria-live="polite"></button>
+      </div>
+      <pre><code>deps &lt;- c("dplyr", "ggplot2", "ggrepel", "rlang")
+needed &lt;- deps[!vapply(deps, requireNamespace,
+                       logical(1), quietly = TRUE)]
+if (length(needed)) install.packages(needed)
+install.packages(file.choose(), repos = NULL, type = "source")
+library(scMarkerViz)
+?marker_effect_plot</code></pre>
+      <pre hidden><code>if (!requireNamespace("remotes", quietly = TRUE)) {
+  install.packages("remotes")
+}
+remotes::install_github("DaoqiuWang/scMarkerViz")
+library(scMarkerViz)
+?marker_effect_plot</code></pre>
+    </div>
+  </section>
+</main>
+<footer class="wrap row">
+  <span>scMarkerViz v@@version@@ &nbsp;·&nbsp; Daoqiu Wang &nbsp;·&nbsp; MIT</span>
+  <a href="https://github.com/DaoqiuWang/scMarkerViz/issues"><span lang="zh-CN">反馈问题</span><span lang="en">Report an issue</span><svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+</footer>
+<dialog id="detail" aria-label="放大图像" data-en="Enlarged plot">
+  <form method="dialog"><button aria-label="关闭" data-en="Close"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></form>
+  <section><img alt=""></section>
+</dialog>
+<script>
+  const $ = selector => document.querySelector(selector);
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  const copies = document.querySelectorAll('.copy');
+  const detail = $('#detail');
+  let current, english = false;
+
+  function selectTab(tab) {
+    tabs.forEach(item => {
+      const active = item === tab;
+      item.tabIndex = active ? 0 : -1;
+      item.setAttribute('aria-selected', active);
+      const panel = document.getElementById(item.getAttribute('aria-controls'));
+      panel.hidden = !active;
+      if (active) current = panel;
+    });
+    const content = current.querySelector('template').content.cloneNode(true);
+    const code = content.lastElementChild;
+    $('#example').textContent = code.textContent;
+    code.remove();
+    $('#reading').replaceChildren(content);
+    $('#png').href = current.querySelector('img').src;
+    $('#png').download = 'scMarkerViz-' + current.id + '.png';
+    resetCopy(copies[0]);
+  }
+  tabs.forEach((tab, index) => {
+    tab.onclick = () => selectTab(tab);
+    tab.onkeydown = event => {
+      const n = tabs.length;
+      const target = {ArrowRight:(index + 1) % n, ArrowLeft:(index + n - 1) % n, Home:0, End:n - 1}[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      tabs[target].focus();
+      selectTab(tabs[target]);
+    };
+  });
+  function expand() {
+    const source = current.querySelector('img');
+    const image = detail.querySelector('img');
+    image.src = source.src;
+    image.alt = source.alt;
+    detail.showModal();
+    detail.querySelector('section').scrollLeft = 0;
+  }
+  $('#zoom').onclick = expand;
+  document.querySelectorAll('.plot').forEach(button => button.onclick = expand);
+  detail.onclick = event => { if (event.target === detail) detail.close(); };
+
+  function resetCopy(button) {
+    clearTimeout(button.timer);
+    button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#copy"/></svg>' +
+      (english ? 'Copy code' : '复制代码');
+  }
+  copies.forEach(button => {
+    button.onclick = async () => {
+      const pre = button.closest('.code-box').querySelector('pre:not([hidden])');
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        copied = true;
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(pre);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try { copied = document.execCommand('copy'); } catch {}
+        if (copied) selection.removeAllRanges();
+      }
+      button.textContent = copied ? (english ? 'Copied' : '已复制') :
+        (english ? 'Selected · copy manually' : '已选中，请手动复制');
+      clearTimeout(button.timer);
+      button.timer = setTimeout(() => resetCopy(button), 2200);
+    };
+  });
+  const sources = document.querySelectorAll('.sources button');
+  const installs = document.querySelectorAll('#install pre');
+  sources.forEach((button, index) => {
+    button.onclick = () => {
+      sources.forEach((item, i) => {
+        item.setAttribute('aria-pressed', index === i);
+        installs[i].hidden = index !== i;
+      });
+      resetCopy(copies[1]);
+    };
+  });
+  function setLanguage(en) {
+    english = en;
+    document.documentElement.lang = en ? 'en' : 'zh-CN';
+    document.title = en ? 'scMarkerViz · Marker effects' : 'scMarkerViz · 标记基因效应图';
+    $('#language').textContent = en ? '中文' : 'EN';
+    $('#language').setAttribute('aria-label', en ? '切换至中文' : 'Switch to English');
+    document.querySelectorAll('[data-en]').forEach(el => {
+      const attribute = el.tagName === 'IMG' ? 'alt' : 'aria-label';
+      if (!el.dataset.zh) el.dataset.zh = el.getAttribute(attribute);
+      el.setAttribute(attribute, en ? el.dataset.en : el.dataset.zh);
+    });
+    copies.forEach(resetCopy);
+  }
+  $('#language').onclick = () => setLanguage(!english);
+  setLanguage(new URLSearchParams(location.search).get('lang') === 'en');
+  selectTab(tabs[0]);
+</script>
+</body>
+</html>

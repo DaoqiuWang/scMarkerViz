@@ -2,7 +2,7 @@
 % Please edit documentation in R/marker-effect-plot.R
 \name{marker_effect_plot}
 \alias{marker_effect_plot}
-\title{Plot marker effects across cell groups}
+\title{Plot signed marker effects across cell groups}
 \usage{
 marker_effect_plot(
   data,
@@ -17,7 +17,7 @@ marker_effect_plot(
   show = c("all", "significant"),
   color_by = c("status", "direction", "significance", "group", "effect"),
   label = c("top", "custom", "none"),
-  label_n = 5,
+  label_n = 2,
   label_by = c("effect", "significance"),
   label_from = c("significant", "shown", "all"),
   label_direction = c("both", "up", "down"),
@@ -25,94 +25,149 @@ marker_effect_plot(
   missing_labels = c("warn", "ignore", "error"),
   group_order = NULL,
   layout = c("vertical", "horizontal"),
-  point_layout = c("spread", "jitter"),
+  point_layout = c("density", "spread", "jitter"),
   spread_by = c("all", "direction"),
   spread_width = 0.8,
   jitter_width = 0.18,
   seed = 123,
-  point_size = 1,
+  point_size = 1.5,
   point_alpha = NULL,
   palette = NULL,
   group_palette = NULL,
   group_background = TRUE,
-  group_band = TRUE,
+  group_band = FALSE,
   effect_limits = NULL,
   group_label_angle = 0,
+  group_label_size = 3.6,
   base_size = 12,
-  ...
+  ...,
+  band_size_mm = if (layout[1] == "horizontal") 32 else 12,
+  group_label_wrap = 12,
+  color = NULL
 )
 }
 \arguments{
-\item{data}{A data frame containing marker results.}
+\item{data}{A non-empty data frame. Try \link{pbmc_markers}.}
 
-\item{gene, group, effect, p_value, p_adjust}{Column names. Common Seurat column
-names are detected when these are \code{NULL}.}
+\item{gene, group, effect, p_value, p_adjust}{Column names as strings. When
+omitted, common column names are detected. See Details.}
 
-\item{effect_cutoff}{Non-negative absolute effect threshold.}
+\item{effect_cutoff}{Minimum absolute effect (inclusive).}
 
-\item{significance_cutoff}{P-value threshold in \verb{[0, 1]}.}
+\item{significance_cutoff}{Largest accepted P value (inclusive).}
 
-\item{significance_by}{Use adjusted P values, raw P values, or no P-value
-criterion.}
+\item{significance_by}{Use adjusted P values, raw P values or only the
+effect threshold. Missing P values fail a requested P-value filter.}
 
-\item{show}{Show all valid markers or significant markers only.}
+\item{show}{Show all valid rows or just rows passing both active filters.}
 
-\item{color_by}{Color points by status, direction, significance, group, or
-continuous effect.}
+\item{color_by}{Distinguish signed hits (\code{"status"}), effect signs,
+significance, groups or continuous effect.}
 
-\item{label}{Label top markers, custom markers, or no markers.}
+\item{label}{Automatically select markers, supply custom genes or omit labels.}
 
-\item{label_n}{Number of labels selected per group and direction.}
+\item{label_n}{Maximum automatic labels per group \strong{and direction}.}
 
-\item{label_by}{Rank automatic labels by absolute effect or significance.}
+\item{label_by}{Rank by decreasing absolute effect or increasing selected
+P value. The latter requires a P-value mode.}
 
-\item{label_from}{Candidate population for automatic labels.}
+\item{label_from}{Consider significant rows, displayed rows or all valid
+rows. Choosing \code{"all"} can label markers hidden by \code{show}.}
 
 \item{label_direction}{Directions eligible for automatic labels.}
 
-\item{label_genes}{Character vector, named list, or data frame with \code{group}
-and \code{gene} columns.}
+\item{label_genes}{For \code{label = "custom"}, a character vector across all
+groups, a list named by group, or a data frame with \code{group} and \code{gene}
+columns. Custom labels are looked up in all valid rows.}
 
-\item{missing_labels}{How missing custom markers are handled.}
+\item{missing_labels}{Warn, ignore or error if requested genes are absent.}
 
-\item{group_order}{Optional complete ordering of observed groups.}
+\item{group_order}{Each observed group once. Defaults to first appearance.
+Horizontal layouts read from bottom to top.}
 
-\item{layout}{Vertical or horizontal layout.}
+\item{layout}{Vertical or horizontal effect axis.}
 
-\item{point_layout}{Deterministic spread or seeded jitter.}
+\item{point_layout}{Deterministic density-shaped placement, uniform spread
+by gene name, or seeded random jitter. Positions are computed before
+filtering with \code{show}.}
 
-\item{spread_by}{Spread all points together or separately by direction.}
+\item{spread_by}{Compute density or spread within each group or separately
+for each direction in a group.}
 
-\item{spread_width, jitter_width}{Width of point displacement within a group.}
+\item{spread_width}{Total width of density or spread placement (0 to 1).}
 
-\item{seed}{Seed used only for jitter placement.}
+\item{jitter_width}{Maximum displacement for random jitter (0 to 0.5).}
 
-\item{point_size}{Point size.}
+\item{seed}{Seed for jitter and label placement.}
 
-\item{point_alpha}{Point alpha, or \code{NULL} for an automatic value.}
+\item{point_size}{Point size in mm.}
 
-\item{palette}{Named point palette. For continuous effect coloring, a vector
-of two colors may be supplied.}
+\item{point_alpha}{Opacity from 0 to 1, or \code{NULL} to adapt to group size.}
 
-\item{group_palette}{Named group colors, an unnamed color vector, or \code{NULL}.}
+\item{palette}{Point colors. For status use names \code{down}, \code{not_significant},
+\code{up}. For direction use \code{down}, \code{zero}, \code{up}. For significance use
+\code{FALSE}, \code{TRUE}. For continuous effect use low and high colors.}
 
-\item{group_background, group_band}{Draw group regions and the zero-centered
-group band.}
+\item{group_palette}{Colors for groups and bands, named by group or supplied
+in group order. Used for points when \code{color_by = "group"}.}
 
-\item{effect_limits}{Optional length-two visible effect range. Applied with
-Cartesian zoom so rows are not removed.}
+\item{group_background}{Shade the effect range of each non-empty group.}
 
-\item{group_label_angle}{Rotation angle in degrees for cell-group labels.}
+\item{group_band}{Place names on an opaque strip at zero. This can cover
+nearby points. Use the default axis labels to see the full distribution.
+If the zoom excludes zero, names automatically move to the axis.}
 
-\item{base_size}{Base font size.}
+\item{effect_limits}{Two increasing numbers for a Cartesian zoom.}
 
-\item{...}{Additional arguments passed to \code{\link[ggrepel:geom_text_repel]{ggrepel::geom_text_repel()}}.}
+\item{group_label_angle}{Rotation in degrees. If omitted, crowded vertical
+axis labels are angled automatically. Use 0 to keep them horizontal.}
+
+\item{group_label_size}{Group text size in mm.}
+
+\item{base_size}{Base font size in points.}
+
+\item{...}{Additional arguments for \code{\link[ggrepel:geom_text_repel]{ggrepel::geom_text_repel()}}, such as
+\code{size}, \code{box.padding}, \code{max.overlaps} or \code{segment.color}.}
+
+\item{band_size_mm}{Physical thickness of the group strip along the effect
+axis. Defaults to 12 mm vertically or 32 mm horizontally. This value is
+independent of \code{effect_cutoff} and the effect scale. Use \code{NULL} to span
+plus/minus \code{effect_cutoff} as in version 0.1.1.}
+
+\item{group_label_wrap}{Approximate display width for wrapping group names.
+Set \code{NULL} to keep the supplied line breaks only. Original group keys
+remain unchanged. Within a band, text is reduced uniformly if necessary.
+For many groups, see \code{\link[=marker_effect_pages]{marker_effect_pages()}}.}
+
+\item{color}{Optional gene label color, passed to ggrepel.}
 }
 \value{
-A \code{ggplot} object.
+A ggplot object. The original columns and plotting variables,
+including \code{.smv_effect} and \code{.smv_significant}, are in \code{plot$data}.
 }
 \description{
-Creates a cluster-wise marker effect plot from a differential expression
-table. Unlike a classical volcano plot, the x axis represents groups and
-the y axis represents an effect such as average log2 fold-change.
+One point represents one row of a differential expression table. The
+effect axis shows the supplied values without transformation. The other
+axis separates groups. The default width follows local point density.
+}
+\details{
+Recognized column names are:
+\itemize{
+\item Gene: \code{gene}, \code{feature}, \code{symbol}, \code{names}.
+\item Group: \code{cluster}, \code{celltype}, \code{cell_type}, \code{group}.
+\item Effect: \code{avg_log2FC}, \code{avg_logFC}, \code{log2FoldChange}, \code{logFC}, \code{logfoldchanges}.
+\item Raw P: \code{p_val}, \code{pvalue}, \code{p_value}, \code{pvals}.
+\item Adjusted P: \code{p_val_adj}, \code{padj}, \code{p_adjust}, \code{FDR}, \code{pvals_adj}.
+}
+
+Specify ambiguous columns explicitly. Only the selected P-value mode
+requires its corresponding column. Rows with missing identifiers or
+non-finite effects are dropped with a warning.
+}
+\examples{
+marker_effect_plot(pbmc_markers)
+marker_effect_plot(pbmc_markers, layout = "horizontal", color_by = "effect",
+  label = "custom", label_genes = list("CD4 T" = "IL7R", B = "MS4A1"))
+marker_effect_plot(pbmc_markers, group_band = TRUE, show = "significant",
+  color_by = "group", label = "none", effect_cutoff = 0.5)
 }

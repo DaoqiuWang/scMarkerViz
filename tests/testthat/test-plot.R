@@ -8,7 +8,7 @@ test_that("vertical and horizontal plots return ggplot objects", {
 })
 
 test_that("cell-group labels support rotation", {
-  plot <- marker_effect_plot(example_markers, label_n = 1, group_label_angle = 30)
+  plot <- marker_effect_plot(example_markers, label_n = 1, group_band = TRUE, group_label_angle = 30)
   built <- ggplot2::ggplot_build(plot)
   expect_true(any(vapply(built$data, function(layer) {
     "angle" %in% names(layer) && any(layer$angle == 30)
